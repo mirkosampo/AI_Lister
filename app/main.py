@@ -311,6 +311,12 @@ def leaderboards_index():
     }
 
 
+@app.get("/api/benchmarks")
+def benchmarks():
+    """Matrice modelli × benchmark: indici, arene e singoli benchmark (con le descrizioni per il passaggio del mouse)."""
+    return leaderboards.build_benchmark_matrix(include_aa=True)
+
+
 @app.get("/api/leaderboards/status")
 def leaderboards_status():
     return refresher.status()

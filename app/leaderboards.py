@@ -219,6 +219,21 @@ ARENA_BOARDS = [
     ("image_to_video", "Immagine → video", "video", "image-to-video"),
     ("video_edit", "Editing video", "video", "video-edit"),
 ]
+ARENA_DESCRIPTIONS = {
+    "text": "Gli utenti scrivono una domanda qualsiasi, ricevono due risposte anonime e votano la migliore. "
+            "Il punteggio Elo misura quanto un modello è preferito nelle conversazioni reali.",
+    "webdev": "Gli utenti chiedono di costruire un'app o una pagina web; due modelli anonimi la generano e si vota "
+              "il risultato funzionante migliore.",
+    "vision": "Come l'arena Testo, ma con un'immagine allegata: misura la comprensione di foto, grafici e schermate.",
+    "document": "Domande su documenti caricati (PDF e simili): misura la comprensione di testi lunghi e strutturati.",
+    "search": "Modelli con accesso alla ricerca web: si vota la risposta più utile e aggiornata.",
+    "agent": "Agenti che svolgono compiti in più passaggi: il punteggio riflette quanto spesso gli utenti li preferiscono.",
+    "text_to_image": "Due immagini generate dallo stesso prompt da modelli anonimi: si vota la migliore.",
+    "image_edit": "Due modifiche della stessa immagine secondo la stessa istruzione: si vota la migliore.",
+    "text_to_video": "Due video generati dallo stesso prompt da modelli anonimi: si vota il migliore.",
+    "image_to_video": "Due video animati a partire dalla stessa immagine: si vota il migliore.",
+    "video_edit": "Due modifiche dello stesso video secondo la stessa istruzione: si vota la migliore.",
+}
 
 
 def _arena_open(license_name: str | None) -> int:
@@ -261,7 +276,7 @@ def fetch_arena(log) -> list[tuple[dict, list[dict]]]:
         boards.append(({
             "id": f"arena:{config}", "source": "arena", "name": f"Arena · {label}", "category": category,
             "metric": "Punteggio" if is_agent else "Elo", "unit": "" if is_agent else "elo",
-            "description": "Classifica basata sui voti degli utenti in confronti alla cieca tra due modelli.",
+            "description": ARENA_DESCRIPTIONS.get(config, "Classifica basata sui voti degli utenti in confronti alla cieca tra due modelli."),
             "url": f"https://arena.ai/leaderboard/{page}", "attribution": SOURCES["arena"]["attribution"],
             "columns": ["votes"], "position": 100 + pos, "publish_date": publish,
         }, entries))
@@ -272,29 +287,78 @@ def fetch_arena(log) -> list[tuple[dict, list[dict]]]:
 # ---------- Epoch AI ----------
 
 EPOCH_ZIP = "https://epoch.ai/data/benchmark_data.zip"
-# file, colonna del punteggio, nome, categoria, unità ("%" se il valore è una frazione 0-1), descrizione
+# file, colonna del punteggio, nome, categoria del catalogo, unità ("%" se il valore è una frazione 0-1),
+# gruppo nella matrice dei benchmark, descrizione (mostrata al passaggio del mouse sul nome del benchmark)
 EPOCH_BENCHMARKS = [
-    ("gpqa_diamond.csv", "mean_score", "GPQA Diamond", "llm", "%",
-     "Domande di livello dottorato in biologia, fisica e chimica, a prova di ricerca su Google."),
-    ("hle_external.csv", "Accuracy", "Humanity's Last Exam", "llm", "%",
-     "Domande di livello esperto in decine di discipline."),
-    ("arc_agi_2_external.csv", "Score", "ARC-AGI-2", "llm", "%",
-     "Puzzle di ragionamento astratto, facili per le persone e difficili per i modelli."),
-    ("simpleqa_verified.csv", "mean_score", "SimpleQA Verified", "llm", "%",
-     "Fattualità: domande brevi con una sola risposta corretta, senza strumenti."),
-    ("frontiermath_tiers_1_3_v2.csv", "mean_score", "FrontierMath (tier 1-3)", "science", "%",
-     "Problemi di matematica originali e molto difficili, scritti da matematici professionisti."),
-    ("critpt_external.csv", "Accuracy", "CritPt (fisica)", "science", "%",
-     "Problemi di ricerca in fisica teorica e sperimentale."),
-    ("swe_bench_verified.csv", "mean_score", "SWE-bench Verified", "coding", "%",
-     "Issue GitHub reali risolte dal modello, eseguito da Epoch AI con lo stesso agente per tutti."),
-    ("cursorbench_external.csv", "Score", "CursorBench", "coding", "%",
-     "Compiti di programmazione reali raccolti dall'uso di Cursor."),
-    ("metr_time_horizons_external.csv", "Time horizon", "METR Time Horizon (50%)", "agent", "min",
-     "Durata, in tempo umano, dei compiti che il modello completa con il 50% di successo."),
-    ("vending_bench_2_external.csv", "Score", "Vending-Bench 2", "agent", "$",
-     "Saldo finale gestendo per un anno simulato un'attività di distributori automatici."),
+    ("gpqa_diamond.csv", "mean_score", "GPQA Diamond", "llm", "%", "knowledge",
+     "198 domande a scelta multipla di livello dottorato in biologia, fisica e chimica, scritte da esperti e pensate "
+     "per non essere risolvibili cercando su Google. Un esperto del settore arriva circa al 65-70%."),
+    ("hle_external.csv", "Accuracy", "Humanity's Last Exam", "knowledge", "%", "knowledge",
+     "Migliaia di domande di frontiera in decine di discipline (matematica, scienze, discipline umanistiche), "
+     "raccolte da esperti di tutto il mondo e scelte perché i modelli migliori sbagliavano."),
+    ("simpleqa_verified.csv", "mean_score", "SimpleQA Verified", "knowledge", "%", "knowledge",
+     "Fattualità: domande brevi con una sola risposta corretta verificabile, senza accesso al web. Premia i modelli "
+     "che sanno davvero le cose e non inventano."),
+    ("simplebench_external.csv", "Score (AVG@5)", "SimpleBench", "reasoning", "%", "reasoning",
+     "Domande a scelta multipla di buon senso, ragionamento spazio-temporale e sociale e domande trabocchetto, "
+     "facili per le persone ma insidiose per i modelli."),
+    ("arc_agi_2_external.csv", "Score", "ARC-AGI-2", "reasoning", "%", "reasoning",
+     "Puzzle visivi su griglie colorate: dagli esempi bisogna capire la regola e applicarla a un caso nuovo. Misura il "
+     "ragionamento astratto su problemi mai visti; le persone li risolvono quasi tutti."),
+    ("chess_puzzles.csv", "mean_score", "Puzzle di scacchi", "reasoning", "%", "reasoning",
+     "Problemi di scacchi in cui trovare la mossa migliore, eseguiti da Epoch AI: misura il calcolo e la pianificazione "
+     "di più mosse in avanti."),
+    ("otis_mock_aime_2024_2025.csv", "mean_score", "AIME (OTIS Mock)", "science", "%", "math",
+     "Problemi in stile AIME, la gara di matematica statunitense per studenti delle superiori: risposte numeriche "
+     "esatte, molto ragionamento, nessuna scelta multipla."),
+    ("frontiermath_tiers_1_3_v2.csv", "mean_score", "FrontierMath (tier 1-3)", "science", "%", "math",
+     "Centinaia di problemi di matematica originali e inediti, scritti da matematici professionisti, che richiedono "
+     "ore o giorni a un esperto. Le risposte si verificano automaticamente."),
+    ("frontiermath_tier_4_v2.csv", "mean_score", "FrontierMath (tier 4)", "science", "%", "math",
+     "Il livello più difficile di FrontierMath: problemi a livello di ricerca matematica, impegnativi anche per "
+     "i ricercatori del settore."),
+    ("critpt_external.csv", "Accuracy", "CritPt (fisica)", "science", "%", "math",
+     "Problemi di fisica a livello di ricerca, scritti da fisici in attività, che richiedono di portare a termine "
+     "un vero calcolo di ricerca e non solo di ricordare formule."),
+    ("scicode_external.csv", "Score", "SciCode", "science", "%", "math",
+     "Problemi di programmazione scientifica tratti da articoli di ricerca (fisica, chimica, biologia, matematica): "
+     "bisogna scrivere il codice che risolve ogni sotto-problema."),
+    ("swe_bench_verified.csv", "mean_score", "SWE-bench Verified", "coding", "%", "coding",
+     "Issue reali di progetti Python su GitHub: il modello deve modificare il codice finché i test passano. 500 casi "
+     "verificati a mano; eseguito da Epoch AI con lo stesso agente per tutti i modelli."),
+    ("cursorbench_external.csv", "Score", "CursorBench", "coding", "%", "coding",
+     "Compiti di programmazione reali raccolti dall'uso dell'editor Cursor, valutati su quanto il modello completa "
+     "correttamente la richiesta dello sviluppatore."),
+    ("ale_bench_external.csv", "Performance", "ALE-Bench", "coding", "pt", "coding",
+     "Problemi di ottimizzazione delle gare AtCoder Heuristic Contest: il modello scrive e migliora un algoritmo per "
+     "ore. Il punteggio è paragonabile al rating di un concorrente umano."),
+    ("weirdml_v3_external.csv", "Score", "WeirdML v3", "coding", "%", "coding",
+     "Compiti di machine learning insoliti: il modello deve scrivere da solo codice PyTorch che addestri un modello "
+     "funzionante su dati e vincoli nuovi."),
+    ("terminalbench_external.csv", "Accuracy mean", "Terminal-Bench", "agent", "%", "agents",
+     "Compiti complessi da svolgere in un terminale Linux (compilare, configurare server, analizzare dati, fare debug), "
+     "verificati da test automatici."),
+    ("apex_agents_external.csv", "Pass@1 score", "APEX-Agents", "agent", "%", "agents",
+     "Compiti professionali in più passaggi, come quelli di analisti finanziari, consulenti e avvocati, svolti da agenti "
+     "con strumenti e valutati con criteri scritti da professionisti."),
+    ("metr_time_horizons_external.csv", "Time horizon", "METR Time Horizon (50%)", "agent", "min", "agents",
+     "Quanto possono essere lunghi, misurati nel tempo che impiegherebbe una persona esperta, i compiti software "
+     "che il modello completa con il 50% di successo. Raddoppia circa ogni 7 mesi."),
+    ("vending_bench_2_external.csv", "Score", "Vending-Bench 2", "agent", "$", "agents",
+     "Il modello gestisce per un anno simulato un'attività di distributori automatici: ordini, prezzi, fornitori. "
+     "Il punteggio è il saldo finale in dollari, misura la coerenza su compiti molto lunghi."),
 ]
+# raggruppamento delle colonne nella matrice dei benchmark
+BENCHMARK_GROUPS = {
+    "overall": "Indici e arene",
+    "knowledge": "Conoscenza",
+    "reasoning": "Ragionamento",
+    "math": "Matematica & scienza",
+    "coding": "Codice",
+    "agents": "Agenti",
+}
+ECI_DESCRIPTION = ("Epoch Capabilities Index: combina decine di benchmark su un'unica scala, stimando la difficoltà di "
+                   "ognuno, così modelli valutati su test diversi si possono confrontare. Più alto è meglio.")
 
 
 def _epoch_open(accessibility: str | None) -> int | None:
@@ -335,27 +399,29 @@ def fetch_epoch(log) -> list[tuple[dict, list[dict]]]:
     boards.append(({
         "id": "epoch:eci", "source": "epoch", "name": "Epoch Capabilities Index", "category": "llm",
         "metric": "ECI", "unit": "",
-        "description": "Indice che combina decine di benchmark su un'unica scala di capacità generale.",
+        "description": ECI_DESCRIPTION,
         "url": "https://epoch.ai/benchmarks/eci", "attribution": SOURCES["epoch"]["attribution"],
         "columns": ["release_date"], "position": 200,
         "publish_date": max((r.get("date") or "" for r in eci), default=None),
     }, _rank_by_score(entries)))
 
-    for pos, (file, col, label, category, unit, desc) in enumerate(EPOCH_BENCHMARKS, start=1):
+    for pos, (file, col, label, category, unit, group, desc) in enumerate(EPOCH_BENCHMARKS, start=1):
         try:
             rows = read(file)
         except KeyError:
             log(f"Epoch · {label}: file {file} non più presente nell'archivio", "warn")
             continue
         best: dict[str, dict] = {}
+        # i punteggi in percentuale a volte sono frazioni (0-1), a volte già percentuali
+        values = [v for v in (_num(r.get(col)) for r in rows) if v is not None]
+        scale = 100 if unit == "%" and values and max(values) <= 1.0 else 1
         for r in rows:
             score = _num(r.get(col))
             if score is None:
                 continue
             version = r.get("Model version") or ""
             name = r.get("Name") or names.get(version) or _pretty_version(version)
-            if unit == "%":
-                score *= 100
+            score *= scale
             if name not in best or score > best[name]["score"]:
                 acc = access.get(version) or access.get(version.partition("_")[0])
                 best[name] = {
@@ -366,7 +432,8 @@ def fetch_epoch(log) -> list[tuple[dict, list[dict]]]:
         entries = _rank_by_score(list(best.values()))
         boards.append(({
             "id": "epoch:" + file.removesuffix(".csv").removesuffix("_external"), "source": "epoch",
-            "name": label, "category": category, "metric": label, "unit": unit, "description": desc,
+            "name": label, "category": "science" if category == "knowledge" else ("llm" if category == "reasoning" else category),
+            "metric": label, "unit": unit, "description": desc, "group": group,
             "url": "https://epoch.ai/benchmarks", "attribution": SOURCES["epoch"]["attribution"],
             "columns": ["release_date"], "position": 200 + pos,
             "publish_date": max((r.get("Release date") or "" for r in rows), default=None),
@@ -377,7 +444,10 @@ def fetch_epoch(log) -> list[tuple[dict, list[dict]]]:
 
 # ---------- Artificial Analysis ----------
 
-AA_BASE = "https://artificialanalysis.ai/api/v2/data"
+# Le vecchie /api/v2/data/* sono state ritirate il 4/11/2026. Piano gratuito: indici principali e arene media.
+# Licenza del piano gratuito: solo uso interno con attribuzione, niente ridistribuzione -> questi dati restano
+# nell'app locale e NON vengono pubblicati sul sito Firebase (vedi cloud.py).
+AA_BASE = "https://artificialanalysis.ai/api/v2"
 AA_MEDIA = [
     ("text-to-image", "Testo → immagine", "image"),
     ("image-editing", "Editing immagini", "image_edit"),
@@ -385,11 +455,47 @@ AA_MEDIA = [
     ("text-to-video", "Testo → video", "video"),
     ("image-to-video", "Immagine → video", "video"),
 ]
+AA_INDICES = [
+    # campo, nome breve, descrizione
+    ("artificial_analysis_intelligence_index", "Intelligence Index",
+     "Indice di Artificial Analysis che combina una decina di valutazioni indipendenti (ragionamento, conoscenza, "
+     "matematica, codice, agenti) su una scala 0-100."),
+    ("artificial_analysis_engineering_index", "Ingegneria",
+     "Indice di Artificial Analysis sui compiti di ingegneria."),
+    ("artificial_analysis_finance_and_accounting_index", "Finanza",
+     "Indice di Artificial Analysis su finanza e contabilità."),
+    ("artificial_analysis_legal_index", "Legale", "Indice di Artificial Analysis sui compiti legali."),
+    ("artificial_analysis_healthcare_and_medical_index", "Medicina",
+     "Indice di Artificial Analysis su sanità e medicina."),
+    ("artificial_analysis_economics_index", "Economia", "Indice di Artificial Analysis sull'economia."),
+    ("artificial_analysis_strategy_and_ops_index", "Strategia",
+     "Indice di Artificial Analysis su strategia e operazioni aziendali."),
+]
 
 
-def _aa_ci(ci95) -> tuple[float | None, float | None]:
-    m = re.match(r"\s*([+-]?\d+(?:\.\d+)?)\s*/\s*\+?(\d+(?:\.\d+)?)", str(ci95 or ""))
-    return (float(m.group(1)), float(m.group(2))) if m else (None, None)
+def _aa_ci(ci95, elo) -> tuple[float | None, float | None]:
+    if elo is None or ci95 in (None, ""):
+        return None, None
+    if isinstance(ci95, (int, float)):
+        return elo - ci95, elo + ci95
+    m = re.match(r"\s*([+-]?\d+(?:\.\d+)?)\s*/\s*\+?(\d+(?:\.\d+)?)", str(ci95))
+    if m:
+        return elo + float(m.group(1)), elo + float(m.group(2))
+    try:
+        half = float(str(ci95).strip("±+ "))
+        return elo - half, elo + half
+    except ValueError:
+        return None, None
+
+
+def _aa_get(path: str, headers: dict) -> dict:
+    """Prova l'endpoint del piano Pro e ripiega su quello gratuito se la chiave non lo copre (403)."""
+    try:
+        return json.loads(_get(f"{AA_BASE}/{path}", headers))
+    except urllib.error.HTTPError as exc:
+        if exc.code != 403:
+            raise
+    return json.loads(_get(f"{AA_BASE}/{path}/free", headers))
 
 
 def fetch_aa(log) -> list[tuple[dict, list[dict]]]:
@@ -400,73 +506,77 @@ def fetch_aa(log) -> list[tuple[dict, list[dict]]]:
     headers = {"x-api-key": key}
     attribution = SOURCES["aa"]["attribution"]
     boards = []
+    llms = []
     try:
-        llms = json.loads(_get(f"{AA_BASE}/llms/models", headers))["data"]
+        # piano Pro se la chiave lo copre, altrimenti l'endpoint gratuito; poi tutte le pagine dallo stesso percorso
+        try:
+            data = json.loads(_get(f"{AA_BASE}/language/models", headers))
+            path = "language/models"
+        except urllib.error.HTTPError as exc:
+            if exc.code != 403:
+                raise
+            path = "language/models/free"
+            data = json.loads(_get(f"{AA_BASE}/{path}", headers))
+        llms += data.get("data") or []
+        page = 1
+        while (data.get("pagination") or {}).get("has_more") and page < 10:
+            page += 1
+            data = json.loads(_get(f"{AA_BASE}/{path}?page={page}", headers))
+            llms += data.get("data") or []
     except urllib.error.HTTPError as exc:
-        if exc.code in (401, 403):
+        if exc.code == 401:
             log("Artificial Analysis: chiave API non valida.", "error")
+            return []
+        if exc.code == 429:
+            log("Artificial Analysis: limite giornaliero di richieste raggiunto, riprovo domani.", "warn")
             return []
         raise
 
-    def llm_entry(m: dict, score) -> dict:
+    entries = []
+    for m in llms:
         ev = m.get("evaluations") or {}
         price = m.get("pricing") or {}
-        return {
-            "name": m.get("name") or m.get("slug"), "organization": (m.get("model_creator") or {}).get("name"),
-            "score": _num(score),
-            "extra": {
-                "coding_index": _num(ev.get("artificial_analysis_coding_index")),
-                "math_index": _num(ev.get("artificial_analysis_math_index")),
-                "price": _num(price.get("price_1m_blended_3_to_1")),
-                "speed": _num(m.get("median_output_tokens_per_second")),
-                "ttft": _num(m.get("median_time_to_first_token_seconds")),
-            },
-        }
-
-    for idx, (field, label, category, desc) in enumerate([
-        ("artificial_analysis_intelligence_index", "Intelligence Index", "llm",
-         "Indice che combina una decina di benchmark di ragionamento, conoscenza, matematica e codice."),
-        ("artificial_analysis_coding_index", "Coding Index", "coding",
-         "Indice delle capacità di programmazione."),
-    ]):
-        entries = [llm_entry(m, (m.get("evaluations") or {}).get(field)) for m in llms]
-        boards.append(({
-            "id": f"aa:{field.removeprefix('artificial_analysis_')}", "source": "aa",
-            "name": f"Artificial Analysis · {label}", "category": category, "metric": label, "unit": "",
-            "description": desc, "url": "https://artificialanalysis.ai/leaderboards/models",
-            "attribution": attribution, "position": idx,
-            "columns": ["coding_index", "math_index", "price", "speed", "ttft"] if idx == 0 else ["price", "speed"],
-            "publish_date": datetime.now().date().isoformat(),
-        }, _rank_by_score(entries)))
+        perf = m.get("performance") or {}
+        extra = {short: _num(ev.get(field)) for field, short, _ in AA_INDICES[1:]}
+        extra.update(price_in=_num(price.get("price_1m_input_tokens")), price_out=_num(price.get("price_1m_output_tokens")),
+                     speed=_num(perf.get("median_output_tokens_per_second")),
+                     ttft=_num(perf.get("median_time_to_first_token_seconds")), release_date=m.get("release_date"))
+        entries.append({"name": m.get("name") or m.get("slug"), "organization": (m.get("model_creator") or {}).get("name"),
+                        "score": _num(ev.get("artificial_analysis_intelligence_index")), "extra": extra})
+    boards.append(({
+        "id": "aa:intelligence_index", "source": "aa", "name": "Artificial Analysis · Intelligence Index",
+        "category": "llm", "metric": "Intelligence Index", "unit": "", "description": AA_INDICES[0][2],
+        "url": "https://artificialanalysis.ai/leaderboards/models", "attribution": attribution, "position": 0,
+        "columns": [short for _, short, _ in AA_INDICES[1:]] + ["price_in", "price_out", "speed"], "group": "overall",
+        "publish_date": datetime.now().date().isoformat(),
+    }, _rank_by_score(entries)))
 
     for pos, (endpoint, label, category) in enumerate(AA_MEDIA, start=10):
         try:
-            data = json.loads(_get(f"{AA_BASE}/media/{endpoint}", headers))["data"]
+            data = _aa_get(f"media/{endpoint}/models", headers).get("data") or []
         except Exception as exc:  # noqa: BLE001
             log(f"Artificial Analysis · {label}: {exc}", "warn")
             continue
-        entries = []
+        media = []
         for m in data:
-            low, high = _aa_ci(m.get("ci95"))
             elo = _num(m.get("elo"))
-            entries.append({
+            low, high = _aa_ci(m.get("ci_95", m.get("ci95")), elo)
+            media.append({
                 "rank": int(m["rank"]) if m.get("rank") is not None else None,
                 "name": m.get("name") or m.get("slug"), "organization": (m.get("model_creator") or {}).get("name"),
-                "score": elo, "votes": m.get("appearances"),
-                "ci_low": elo + low if elo is not None and low is not None else None,
-                "ci_high": elo + high if elo is not None and high is not None else None,
+                "score": elo, "votes": m.get("samples"), "ci_low": low, "ci_high": high,
                 "extra": {"release_date": m.get("release_date")},
             })
-        if not any(e["rank"] for e in entries):
-            entries = _rank_by_score(entries)
+        if not any(e["rank"] for e in media):
+            media = _rank_by_score(media)
         boards.append(({
             "id": f"aa:{endpoint}", "source": "aa", "name": f"Artificial Analysis · {label}", "category": category,
-            "metric": "Elo", "unit": "elo", "description": "Arena con voti alla cieca degli utenti.",
+            "metric": "Elo", "unit": "elo", "description": "Arena di Artificial Analysis: confronti alla cieca votati dagli utenti.",
             "url": f"https://artificialanalysis.ai/{endpoint}/arena", "attribution": attribution,
             "columns": ["votes", "release_date"], "position": pos,
             "publish_date": datetime.now().date().isoformat(),
-        }, entries))
-    log(f"Artificial Analysis: {len(boards)} classifiche")
+        }, media))
+    log(f"Artificial Analysis: {len(boards)} classifiche ({len(llms)} modelli linguistici)")
     return boards
 
 
@@ -560,3 +670,66 @@ class Refresher:
 
 
 refresher = Refresher()
+
+
+# ---------- matrice modelli × benchmark ----------
+
+ARENA_MATRIX = [("arena:text", "Arena Testo"), ("arena:webdev", "Arena WebDev"), ("arena:vision", "Arena Visione")]
+
+
+def benchmark_columns(include_aa: bool) -> list[dict]:
+    """Colonne della matrice: indici generali e arene, poi i singoli benchmark di Epoch AI per gruppo.
+    Artificial Analysis solo se include_aa (piano gratuito: niente ridistribuzione, quindi mai sul sito)."""
+    cols = [{"id": "epoch:eci", "name": "ECI", "group": "overall", "unit": "", "description": ECI_DESCRIPTION,
+             "source": "epoch", "url": "https://epoch.ai/benchmarks/eci"}]
+    cols += [{"id": bid, "name": name, "group": "overall", "unit": "elo",
+              "description": ARENA_DESCRIPTIONS[bid.split(":")[1]], "source": "arena",
+              "url": f"https://arena.ai/leaderboard/{bid.split(':')[1]}"} for bid, name in ARENA_MATRIX]
+    if include_aa:
+        cols.append({"id": "aa:intelligence_index", "name": "AA Intelligence", "group": "overall", "unit": "",
+                     "description": AA_INDICES[0][2], "source": "aa",
+                     "url": "https://artificialanalysis.ai/leaderboards/models"})
+    for file, _col, label, _cat, unit, group, desc in EPOCH_BENCHMARKS:
+        cols.append({"id": "epoch:" + file.removesuffix(".csv").removesuffix("_external"), "name": label,
+                     "group": group, "unit": unit, "description": desc, "source": "epoch",
+                     "url": "https://epoch.ai/benchmarks"})
+    order = list(BENCHMARK_GROUPS)
+    return sorted(cols, key=lambda c: order.index(c["group"]))
+
+
+def build_benchmark_matrix(include_aa: bool = True, min_scores: int = 3, limit: int = 400) -> dict:
+    cols = benchmark_columns(include_aa)
+    available = {b["id"]: b for b in db.list_boards()}
+    cols = [c for c in cols if c["id"] in available]
+    rows: dict[str, dict] = {}
+    for c in cols:
+        best: dict[str, dict] = {}
+        for e in db.board_entries(c["id"]):
+            if e.get("score") is None:
+                continue
+            key = e.get("norm") or db.norm_model_name(e["name"])
+            if key not in best or e["score"] > best[key]["score"]:
+                best[key] = e
+        c["count"] = len(best)
+        c["publish_date"] = available[c["id"]].get("publish_date")
+        for key, e in best.items():
+            row = rows.setdefault(key, {"key": key, "name": None, "names": [], "organization": None,
+                                        "model_id": None, "model_name": None, "is_open": None, "scores": {}})
+            row["scores"][c["id"]] = round(e["score"], 2)
+            row["names"].append(e["name"])
+            row["organization"] = row["organization"] or e.get("organization")
+            if e.get("model_id"):
+                row["model_id"], row["model_name"] = e["model_id"], e.get("model_name")
+            if e.get("is_open") is not None:
+                row["is_open"] = max(row["is_open"] or 0, e["is_open"])
+    out = []
+    for row in rows.values():
+        if len(row["scores"]) < min_scores and not row["model_id"]:
+            continue
+        # nome da mostrare: quello del catalogo, altrimenti il più corto senza le varianti tra parentesi
+        clean = sorted({re.sub(r"\s*\([^)]*\)", "", n).strip() for n in row.pop("names")}, key=len)
+        row["name"] = row["model_name"] or (clean[0] if clean else row["key"])
+        out.append(row)
+    out.sort(key=lambda r: (-len(r["scores"]), -(r["scores"].get("epoch:eci") or 0)))
+    return {"columns": cols, "groups": BENCHMARK_GROUPS, "rows": out[:limit],
+            "sources": {k: SOURCES[k]["attribution"] for k in ("epoch", "arena", "aa") if k in SOURCES}}

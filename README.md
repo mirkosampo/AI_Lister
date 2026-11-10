@@ -268,13 +268,35 @@ all'avvio se hanno più di 24 ore (circa 15 secondi) oppure con il pulsante **Ag
 | [Epoch AI](https://epoch.ai/benchmarks) | Epoch Capabilities Index, GPQA Diamond, Humanity's Last Exam, ARC-AGI-2, SimpleQA Verified, FrontierMath, CritPt, SWE-bench Verified, CursorBench, METR Time Horizon, Vending-Bench 2 | libero ([archivio dati](https://epoch.ai/data), CC-BY 4.0) |
 | [Artificial Analysis](https://artificialanalysis.ai) | Intelligence Index (con coding/math index, prezzo, velocità, latenza), Coding Index, arene Testo → immagine, Editing immagini, Sintesi vocale, Testo → video, Immagine → video | chiave API gratuita, 1000 richieste/giorno |
 
-**Artificial Analysis**: crea una chiave gratuita seguendo la [documentazione](https://artificialanalysis.ai/documentation)
-e incollala in ⚙ Impostazioni → *Chiave API Artificial Analysis*. La chiave viene salvata in `.env` (escluso da git)
+**Artificial Analysis**: crea una chiave gratuita seguendo la [documentazione](https://artificialanalysis.ai/data-api/docs)
+e incollala in ⚙ Impostazioni → *Chiave API Artificial Analysis*. L'app usa le API attuali (`/api/v2/language/models`
+e `/api/v2/media/…`, dal 5 novembre 2026). Il piano gratuito dà l'Intelligence Index, gli indici per dominio (ingegneria,
+finanza, legale, medicina, economia, strategia) e le arene media, con 100 richieste al giorno. **La sua licenza permette
+solo l'uso interno con attribuzione, non la ripubblicazione**: per questo i dati di Artificial Analysis restano
+nell'app sul PC e non vengono pubblicati sul sito Firebase. La chiave viene salvata in `.env` (escluso da git)
 e non viene mai inviata al browser. In alternativa scrivila tu in `.env`:
 
 ```
 ARTIFICIAL_ANALYSIS_API_KEY=...
 ```
+
+### Benchmark: tutti i punteggi affiancati
+
+La sotto-scheda **Benchmark** è una matrice con una riga per modello e una colonna per benchmark, così vedi i punteggi
+sui singoli test affiancati. **Passa il mouse sul nome di un benchmark** (o toccalo) per leggere una breve descrizione
+di cosa misura e quanti modelli sono stati valutati. Le stesse descrizioni compaiono sui nomi delle classifiche,
+sull'intestazione del punteggio e nel dettaglio del modello.
+
+- **Colonne** in 6 gruppi filtrabili: indici e arene (Epoch Capabilities Index, Arena testo/WebDev/visione, e in locale
+  l'Intelligence Index di Artificial Analysis), conoscenza (GPQA Diamond, Humanity's Last Exam, SimpleQA Verified),
+  ragionamento (SimpleBench, ARC-AGI-2, puzzle di scacchi), matematica e scienza (AIME, FrontierMath tier 1-3 e 4, CritPt,
+  SciCode), codice (SWE-bench Verified, CursorBench, ALE-Bench, WeirdML) e agenti (Terminal-Bench, APEX-Agents,
+  METR Time Horizon, Vending-Bench 2).
+- Le varianti di uno stesso modello ("High", "Max"…) sono unite e si mostra il punteggio migliore. Le celle sono
+  colorate in base alla posizione nella colonna. Un clic sull'intestazione ordina, e il filtro *Solo nel mio catalogo*
+  mostra solo i tuoi modelli, che si aprono con un clic.
+- I singoli benchmark vengono da **Epoch AI** (dati aperti CC-BY): il piano gratuito di Artificial Analysis non include
+  i punteggi per benchmark, solo gli indici.
 
 ### Collegamento con il catalogo
 

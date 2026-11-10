@@ -239,6 +239,8 @@ class CloudAgent:
         chunks: dict[str, dict] = {f"chunk-{i:02d}": {} for i in range(CHUNKS)}
         notes = {}
         for m in local["models"]:
+            # niente dati di Artificial Analysis sul sito (licenza del piano gratuito)
+            m["rankings"] = [r for r in m.get("rankings") or [] if r.get("source") != "aa"]
             note = m.pop("notes", None)
             if note:
                 notes[m["slug"]] = note
@@ -304,16 +306,19 @@ class CloudAgent:
         if not fetched or fetched == self._lb_pushed:
             return
         col = self.client.collection("leaderboards")
-        boards = db.list_boards()
+        # Artificial Analysis (piano gratuito) vieta la ridistribuzione: le sue classifiche restano solo in locale
+        boards = [b for b in db.list_boards() if b["source"] != "aa"]
         for b in boards:
             col.document(b["id"]).set({"entries": db.board_entries(b["id"])})
         col.document("_index").set({
             "boards": boards, "directory": leaderboards.DIRECTORY, "groups": _ordered(leaderboards.GROUPS),
             "sources": leaderboards.SOURCES, "fetched_at": fetched,
-            "aa_key_set": bool(leaderboards.get_secret("ARTIFICIAL_ANALYSIS_API_KEY")),
+            "aa_key_set": True,  # sul sito non si chiede la chiave: i dati AA non vengono pubblicati
         })
-        # classifiche sparite dalla fonte
-        keep = {b["id"] for b in boards} | {"_index"}
+        # matrice modelli × benchmark (senza Artificial Analysis)
+        col.document("_benchmarks").set(leaderboards.build_benchmark_matrix(include_aa=False))
+        # classifiche sparite dalla fonte o non pubblicabili
+        keep = {b["id"] for b in boards} | {"_index", "_benchmarks"}
         for snap in col.select([]).stream():
             if snap.id not in keep:
                 snap.reference.delete()

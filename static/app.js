@@ -30,6 +30,11 @@ const state = {
   lbOnlyOpen: false,
   lbHighlight: null,
   lbPollTimer: null,
+  // matrice dei benchmark
+  matrix: null,
+  mxGroups: new Set(),
+  mxSort: { col: null, dir: -1 },
+  mxOnlyCatalog: false,
   // repository GitHub
   repos: [],
   repoSort: "recent",
@@ -142,6 +147,7 @@ async function refreshData() {
   Object.assign(state, { meta, models, videos, channels, lb, repos });
   await loadExtras();
   state.lbEntries = {};
+  state.matrix = null;
   // stato di analisi aggiornato nei video dei canali aperti (senza rileggere YouTube)
   for (const list of Object.values(state.channelVideos)) {
     if (!Array.isArray(list)) continue;
@@ -849,6 +855,114 @@ function newsRow({ kind, item, origin }) {
   </div>`;
 }
 
+// ---------- matrice modelli × benchmark ----------
+
+function boardDescription(id) {
+  return state.lb?.boards.find((b) => b.id === id)?.description || "";
+}
+
+async function loadMatrix() {
+  if (loadMatrix.pending) return;
+  loadMatrix.pending = true;
+  try { state.matrix = await api("/api/benchmarks"); } catch (err) { state.matrix = { error: err.message }; }
+  loadMatrix.pending = false;
+  if (state.view === "leaderboards" && state.lbTab === "matrix") render();
+}
+
+function renderMatrix() {
+  const mx = state.matrix;
+  if (!mx) { loadMatrix(); return `<div class="muted lb-loading">Caricamento dei benchmark…</div>`; }
+  if (mx.error) return `<div class="empty"><h3>Benchmark non disponibili</h3><p>${esc(mx.error)}</p></div>`;
+  if (!mx.columns?.length) return `<div class="empty"><h3>Nessun benchmark</h3><p>Aggiorna le classifiche.</p></div>`;
+  const cols = mx.columns.filter((c) => !state.mxGroups.size || state.mxGroups.has(c.group));
+  const tokens = state.q.toLowerCase().split(/\s+/).filter(Boolean);
+  let rows = mx.rows.filter((r) => (!state.mxOnlyCatalog || r.model_id)
+    && (!tokens.length || tokens.every((t) => `${r.name} ${r.organization || ""}`.toLowerCase().includes(t))));
+  const { col, dir } = state.mxSort;
+  if (col) {
+    // dir -1 = dal più alto; chi non ha il punteggio va sempre in fondo
+    rows = [...rows].sort((a, b) => {
+      const va = a.scores[col], vb = b.scores[col];
+      if (va == null || vb == null) return (va == null) - (vb == null);
+      return dir < 0 ? vb - va : va - vb;
+    });
+  }
+  // scala di colore per colonna: posizione del punteggio tra il minimo e il massimo della colonna
+  const range = {};
+  for (const c of cols) {
+    const v = mx.rows.map((r) => r.scores[c.id]).filter((x) => x != null);
+    range[c.id] = [Math.min(...v), Math.max(...v)];
+  }
+  const heat = (c, v) => {
+    const [lo, hi] = range[c.id];
+    const t = hi > lo ? (v - lo) / (hi - lo) : 1;
+    return `--heat:${Math.round(8 + t * 47)}%`;
+  };
+  const groupsBar = Object.entries(mx.groups).filter(([g]) => mx.columns.some((c) => c.group === g)).map(([g, label]) =>
+    `<button class="chip ${state.mxGroups.has(g) ? "on" : ""}" data-mx-group="${g}">${esc(label)}</button>`).join("");
+  let lastGroup = null;
+  const groupRow = cols.map((c) => {
+    const first = c.group !== lastGroup;
+    lastGroup = c.group;
+    return `<th class="mx-group ${first ? "first" : ""}">${first ? esc(mx.groups[c.group]) : ""}</th>`;
+  }).join("");
+  return `
+    <div class="mx-top">
+      <div class="chips">${groupsBar}</div>
+      <label class="check"><input type="checkbox" id="mxOnlyCatalog" ${state.mxOnlyCatalog ? "checked" : ""}> Solo nel mio catalogo</label>
+      <span class="muted">${rows.length} modelli · ${cols.length} benchmark · clic su un'intestazione per ordinare</span>
+    </div>
+    <div class="table-wrap mx-wrap"><table class="mx-table"><thead>
+      <tr><th class="mx-name"></th>${groupRow}</tr>
+      <tr><th class="mx-name">Modello</th>${cols.map((c) => `<th class="mx-col ${col === c.id ? "sorted" : ""}" data-mx-sort="${esc(c.id)}">
+        <span class="tip-target" data-tip="${esc(c.description)}${c.count ? ` · ${c.count} modelli valutati` : ""}">${esc(c.name)}</span>${col === c.id ? (dir < 0 ? " ▾" : " ▴") : ""}</th>`).join("")}</tr>
+    </thead><tbody>
+      ${rows.map((r) => `<tr>
+        <td class="mx-name">${r.model_id
+          ? `<a href="#" data-mx-model="${r.model_id}" class="mx-link">${esc(r.name)}</a> <span class="badge in-cat">catalogo</span>`
+          : `<b>${esc(r.name)}</b>`}<span class="card-dev">${esc(r.organization || "")}${r.is_open ? " · open" : ""}</span></td>
+        ${cols.map((c) => {
+          const v = r.scores[c.id];
+          return v == null ? `<td class="mx-cell empty">·</td>`
+            : `<td class="mx-cell" style="${heat(c, v)}" title="${esc(c.name)}: ${esc(fmtScore(v, c.unit === "pt" ? "" : c.unit))}">${fmtScore(v, c.unit === "pt" ? "int" : c.unit)}</td>`;
+        }).join("")}
+      </tr>`).join("")}
+    </tbody></table></div>
+    <p class="attribution">${Object.values(mx.sources || {}).filter((s, i, a) => a.indexOf(s) === i).map(esc).join(" · ")}</p>`;
+}
+
+// descrizioni al passaggio del mouse (anche con il tocco): un solo riquadro che segue l'elemento [data-tip]
+(function setupTooltips() {
+  const tip = document.createElement("div");
+  tip.className = "tooltip";
+  tip.hidden = true;
+  document.body.appendChild(tip);
+  let current = null;
+  const show = (el) => {
+    const text = el.getAttribute("data-tip");
+    if (!text) return;
+    current = el;
+    tip.textContent = text;
+    tip.hidden = false;
+    const r = el.getBoundingClientRect();
+    const w = Math.min(320, window.innerWidth - 24);
+    tip.style.maxWidth = w + "px";
+    const left = Math.max(12, Math.min(r.left + r.width / 2 - tip.offsetWidth / 2, window.innerWidth - tip.offsetWidth - 12));
+    const below = r.bottom + tip.offsetHeight + 12 < window.innerHeight;
+    tip.style.left = left + "px";
+    tip.style.top = (below ? r.bottom + 8 : r.top - tip.offsetHeight - 8) + "px";
+  };
+  const hide = () => { current = null; tip.hidden = true; };
+  document.addEventListener("mouseover", (e) => {
+    const el = e.target.closest?.("[data-tip]");
+    if (el && el !== current) show(el);
+    else if (!el && current) hide();
+  });
+  document.addEventListener("focusin", (e) => { const el = e.target.closest?.("[data-tip]"); if (el) show(el); });
+  document.addEventListener("focusout", hide);
+  window.addEventListener("scroll", hide, true);
+})();
+
 // ---------- vista classifiche ----------
 
 const LB_COLUMNS = {
@@ -870,6 +984,7 @@ function lbHeader() {
   return `<div class="lb-top">
     <div class="seg lb-tabs">
       <button data-lbtab="boards" class="${state.lbTab === "boards" ? "active" : ""}">Classifiche</button>
+      <button data-lbtab="matrix" class="${state.lbTab === "matrix" ? "active" : ""}" data-tip="Ogni modello con i punteggi su tutti i singoli benchmark, affiancati. Passa il mouse sul nome di un benchmark per sapere cosa misura.">Benchmark</button>
       <button data-lbtab="directory" class="${state.lbTab === "directory" ? "active" : ""}">Tutte le leaderboard</button>
     </div>
     <div class="lb-refresh">
@@ -888,7 +1003,9 @@ function renderDirectory() {
       <a class="dir-card" href="${esc(d.url)}" target="_blank" rel="noopener">
         <div class="dir-head"><b>${esc(d.name)}</b><span class="dir-ext">↗</span></div>
         <div class="badges"><span class="badge">${esc(d.method)}</span>
-          ${d.integrated === "aa" && !state.lb.aa_key_set
+          ${d.integrated === "aa" && window.CLOUD
+            ? `<span class="badge" data-tip="La licenza del piano gratuito di Artificial Analysis non permette di ripubblicarne i dati: li vedi nell'app sul PC.">○ solo nell'app locale</span>`
+            : d.integrated === "aa" && !state.lb.aa_key_set
             ? `<span class="badge" title="Imposta la chiave gratuita nelle impostazioni per importarne i dati">○ dati nell'app con chiave API</span>`
             : d.integrated ? `<span class="badge integrated" title="I dati di ${esc(sources[d.integrated].name)} sono importati in AI Lister">● dati nell'app</span>` : ""}</div>
         <p>${esc(d.description)}</p>
@@ -911,7 +1028,7 @@ function renderBoards() {
   boards.forEach((b) => (byCat[b.category] ||= []).push(b));
   const picker = Object.keys(state.meta.categories).filter((c) => byCat[c]).map((c) => `
     <div class="lb-pick-row"><span class="lb-pick-cat"><span class="dot" style="background:${catColor(c)}"></span>${esc(catLabel(c))}</span>
-      <div class="chips">${byCat[c].map((b) => `<button class="chip ${b.id === state.lbBoard ? "on" : ""}" data-board="${esc(b.id)}" title="${esc(b.description || "")}">${esc(b.name)}${b.matched ? ` <span class="count">${b.matched}</span>` : ""}</button>`).join("")}</div>
+      <div class="chips">${byCat[c].map((b) => `<button class="chip ${b.id === state.lbBoard ? "on" : ""}" data-board="${esc(b.id)}" data-tip="${esc(b.description || "")}">${esc(b.name)}${b.matched ? ` <span class="count">${b.matched}</span>` : ""}</button>`).join("")}</div>
     </div>`).join("");
 
   const aaHint = aa_key_set ? "" : `<div class="lb-hint owner-only">Vuoi anche <b>Artificial Analysis</b> (Intelligence Index, prezzi, velocità, arene per immagini, video e voce)?
@@ -927,7 +1044,7 @@ function renderBoards() {
       (!tokens.length || tokens.every((t) => `${e.name} ${e.organization || ""} ${e.model_name || ""}`.toLowerCase().includes(t))));
     const cols = board.columns || [];
     table = `<div class="table-wrap"><table class="lb-table"><thead><tr>
-        <th class="num">#</th><th>Modello</th><th>Organizzazione</th><th>Licenza</th><th class="num">${esc(board.metric || "Punteggio")}</th>
+        <th class="num">#</th><th>Modello</th><th>Organizzazione</th><th>Licenza</th><th class="num"><span class="tip-target" data-tip="${esc(board.description || "")}">${esc(board.metric || "Punteggio")}</span></th>
         ${cols.map((c) => `<th class="num">${LB_COLUMNS[c]?.label || c}</th>`).join("")}
       </tr></thead><tbody>
       ${rows.map((e) => {
@@ -981,7 +1098,7 @@ async function loadBoard(id) {
 
 function renderLeaderboards() {
   if (!state.lb) return "";
-  return lbHeader() + (state.lbTab === "directory" ? renderDirectory() : renderBoards());
+  return lbHeader() + (state.lbTab === "directory" ? renderDirectory() : state.lbTab === "matrix" ? renderMatrix() : renderBoards());
 }
 
 function openBoard(boardId, modelId = null) {
@@ -1072,7 +1189,7 @@ function renderDrawer(m) {
       <div class="rank-list">${[...m.rankings].sort((a, b) => a.rank / a.entry_count - b.rank / b.entry_count).map((r) => `
         <button class="rank-row" data-open-board="${esc(r.board_id)}" title="Apri la classifica">
           <span class="rr-pos ${r.rank <= 3 ? "top" : ""}">#${r.rank}</span>
-          <span class="rr-name">${esc(r.board_name)}<span class="rr-sub">su ${r.entry_count} modelli${r.entry_name !== m.name ? ` · come «${esc(r.entry_name)}»` : ""}</span></span>
+          <span class="rr-name"><span class="tip-target" data-tip="${esc(boardDescription(r.board_id))}">${esc(r.board_name)}</span><span class="rr-sub">su ${r.entry_count} modelli${r.entry_name !== m.name ? ` · come «${esc(r.entry_name)}»` : ""}</span></span>
           <span class="rr-score">${fmtScore(r.score, r.unit)}<span class="rr-sub">${esc(r.metric || "")}</span></span>
         </button>`).join("")}</div></div>` : ""}
 
@@ -1451,6 +1568,19 @@ function bindEvents() {
     if (t.closest("#clearVideoFilter")) { state.videoFilter = null; renderSidebar(); render(); return; }
 
     // classifiche
+    // matrice dei benchmark
+    const mxg = t.closest("[data-mx-group]");
+    if (mxg) { const k = mxg.dataset.mxGroup; state.mxGroups.has(k) ? state.mxGroups.delete(k) : state.mxGroups.add(k); render(); return; }
+    const mxs = t.closest("[data-mx-sort]");
+    if (mxs) {
+      const col = mxs.dataset.mxSort;
+      state.mxSort = { col, dir: state.mxSort.col === col ? -state.mxSort.dir : -1 };
+      render();
+      return;
+    }
+    if (t.closest("#mxOnlyCatalog")) { state.mxOnlyCatalog = t.closest("#mxOnlyCatalog").checked; render(); return; }
+    const mxr = t.closest("[data-mx-model]");
+    if (mxr) { e.preventDefault(); openDrawer(+mxr.dataset.mxModel); return; }
     const lbTab = t.closest("[data-lbtab]");
     if (lbTab) { state.lbTab = lbTab.dataset.lbtab; render(); return; }
     const boardBtn = t.closest("[data-board]");

@@ -76,7 +76,7 @@ con dati aperti. Ogni importatore restituisce una lista di coppie `(board, entri
 |---|---|
 | `fetch_arena` | per ogni arena, `huggingface.co/api/datasets/lmarena-ai/leaderboard-dataset/parquet/<config>/latest` restituisce gli URL dei file Parquet, letti con `pyarrow`; si tiene solo `category == "overall"`. L'arena *agent* usa `score` invece di `rating`. |
 | `fetch_epoch` | scarica `epoch.ai/data/benchmark_data.zip` e legge `eci_scores.csv` più i CSV in `EPOCH_BENCHMARKS`. I nomi leggibili e l'accessibilità (open weights) arrivano da `model_metadata.csv` e `processed_data_for_eci.csv`; per ogni nome si tiene il punteggio migliore, poi si calcola il rango. |
-| `fetch_aa` | `GET /api/v2/data/llms/models` e `/media/<tipo>` con l'header `x-api-key`, solo se `ARTIFICIAL_ANALYSIS_API_KEY` è impostata (variabile d'ambiente o `.env`). |
+| `fetch_aa` | `GET /api/v2/language/models` (endpoint Pro, con ripiego su `/free` se la chiave non lo copre, paginato) e `/api/v2/media/<tipo>/models[/free]` con l'header `x-api-key`, solo se `ARTIFICIAL_ANALYSIS_API_KEY` è impostata. Le classifiche `aa:*` non vengono pubblicate su Firebase, per la licenza del piano gratuito. |
 
 `Refresher` esegue gli importatori in un thread: l'errore di una fonte viene registrato nel log e non blocca le altre.
 Ogni classifica viene sostituita per intero (`db.replace_board`), poi `db.delete_boards` rimuove quelle sparite dalla fonte.
@@ -166,6 +166,17 @@ elementi in evidenza, e pubblicato su Firestore in `meta/digest`.
 `analyzer.require_subscription()`, chiamata da `run_analysis`, legge `claude auth status` (con una cache di 5 minuti)
 e solleva un `AnalysisError` di tipo `limit` se il login non è quello dell'abbonamento. Così la ricerca si ferma come
 al raggiungimento del limite d'uso.
+
+## Matrice dei benchmark
+
+`leaderboards.build_benchmark_matrix(include_aa)` costruisce le colonne con `benchmark_columns()`: ECI, tre arene e,
+solo se `include_aa`, l'Intelligence Index di AA; poi ogni voce di `EPOCH_BENCHMARKS`, che ha gruppo e descrizione.
+Per ogni colonna tiene il punteggio migliore per nome normalizzato (`lb_entries.norm`). Le righe con almeno 3 punteggi,
+o collegate al catalogo, sono ordinate per numero di benchmark e poi per ECI. Risponde a `GET /api/benchmarks`.
+Sul sito la versione senza AA viene pubblicata in `leaderboards/_benchmarks`.
+
+Le descrizioni stanno in `EPOCH_BENCHMARKS`, `ARENA_DESCRIPTIONS`, `ECI_DESCRIPTION` e `AA_INDICES`. Nel browser
+qualsiasi elemento con l'attributo `data-tip` mostra un riquadro di descrizione al passaggio del mouse o al focus.
 
 ## Formato di esportazione
 

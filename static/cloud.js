@@ -582,6 +582,14 @@ export async function create(config) {
         aa_key_set: !!idx.aa_key_set, status: lbStatus() };
     }
     if (p === "/api/leaderboards/status") return lbStatus();
+    if (p === "/api/benchmarks") {
+      const snap = await fs.getDoc(fs.doc(db, "leaderboards", "_benchmarks"));
+      const mx = snap.exists() ? snap.data() : { columns: [], rows: [], groups: {} };
+      // collegamenti al catalogo con gli id usati sul sito
+      const names = Object.fromEntries(allModels().map((x) => [idOf(x), x.name]));
+      for (const r of mx.rows || []) if (r.model_id && !names[r.model_id]) r.model_id = null;
+      return mx;
+    }
     if (p === "/api/leaderboards/refresh") return enqueue("leaderboards");
     if ((m = p.match(/^\/api\/leaderboards\/(.+)$/))) {
       const snap = await fs.getDoc(fs.doc(db, "leaderboards", decodeURIComponent(m[1])));

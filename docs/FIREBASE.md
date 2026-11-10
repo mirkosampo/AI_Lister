@@ -116,7 +116,8 @@ Tipi di lavoro: `scan` (ricerca sui canali, compresi repo GitHub e modelli Huggi
 | `private/notes` | `{notes: {slug: testo}, repo_notes: {owner/repo: testo}}`: note personali | proprietario | proprietario, app |
 | `meta/app` | etichette di categorie/licenze/link, statistiche | tutti | app |
 | `leaderboards/_index` | elenco delle classifiche, directory, fonti | tutti | app |
-| `leaderboards/{id}` | `{entries: [...]}` di una classifica | tutti | app |
+| `leaderboards/{id}` | `{entries: [...]}` di una classifica (escluse quelle di Artificial Analysis, la cui licenza gratuita vieta la ripubblicazione) | tutti | app |
+| `leaderboards/_benchmarks` | matrice modelli × benchmark (senza Artificial Analysis) | tutti | app |
 | `agent/status` | battito dell'app locale | tutti | app |
 | `jobs/{id}` | coda dei lavori con avanzamento e log | tutti | proprietario (crea / annulla), app |
 | `owners/{email}` | account autorizzati a modificare | solo il diretto interessato | app |
