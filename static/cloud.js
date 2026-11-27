@@ -257,7 +257,7 @@ export async function create(config) {
   }
 
   function scanStatus(since) {
-    const job = latestJob(["scan", "videos", "lookup", "digest"]);
+    const job = latestJob(["scan", "videos", "post", "lookup", "digest"]);
     const base = { running: false, phase: "idle", current: null, done: 0, total: 0, added: 0, updated: 0, errors: 0,
       started_at: null, finished_at: null, log: [], log_size: 0 };
     if (!job) return base;
@@ -274,7 +274,7 @@ export async function create(config) {
         : p.current,
       started_at: job.started_at || job.created_at, finished_at: job.finished_at,
       log: lines.slice(Math.max(0, since - logBase)), log_size: logBase + lines.length,
-      lookup_result: job.type === "lookup" ? job.result || null : null,
+      lookup_result: job.type === "lookup" || job.type === "post" ? job.result || null : null,
     };
   }
 
@@ -562,6 +562,7 @@ export async function create(config) {
       return enqueue("scan", { channel_handles: handles, limit: body?.limit || null, force: !!body?.force });
     }
     if (p === "/api/scan/videos") return enqueue("videos", { urls: body.urls });
+    if (p === "/api/scan/post") return enqueue("post", { items: (body.items || []).slice(0, 10).map((i) => ({ url: String(i.url || "").slice(0, 2000), text: String(i.text || "").slice(0, 20000) })) });
     if (p === "/api/digest" && method === "GET") return data.digest || {};
     if (p === "/api/digest") return enqueue("digest", { days: Number(body?.days) || 7 });
     if (p === "/api/sources/suggested") return [];

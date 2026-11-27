@@ -312,6 +312,7 @@ async function startLookup(kind) {
 function originText(m) {
   if (m.origin === "lookup") return `Aggiunto con la ricerca online «${esc(m.origin_detail || "")}».`;
   if (m.origin === "hf_trending") return `Trovato tra i modelli di tendenza su Hugging Face (<a href="https://huggingface.co/${esc(m.origin_detail || "")}" target="_blank" rel="noopener">${esc(m.origin_detail || "")}</a>).`;
+  if (m.origin === "post") return `Trovato in un post${m.origin_detail && m.origin_detail.startsWith("http") ? `: <a href="${esc(m.origin_detail)}" target="_blank" rel="noopener">${esc(m.origin_detail.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60))}</a>` : " (testo incollato)"}.`;
   if (m.origin === "import") return "Aggiunto da un'importazione.";
   return "Aggiunto manualmente.";
 }
@@ -382,21 +383,23 @@ function renderVideos() {
   }
   return `<div class="list">${state.videos.map((v) => `
     <div class="vrow">
-      <a href="${esc(v.url)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(v.thumbnail || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`)}" alt=""></a>
+      <a href="${esc(v.url || "#")}" target="_blank" rel="noopener">${v.id.startsWith("post:")
+        ? (v.thumbnail ? `<img loading="lazy" src="${esc(v.thumbnail)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'post-thumb',textContent:'📱'}))">` : `<div class="post-thumb">📱</div>`)
+        : `<img loading="lazy" src="${esc(v.thumbnail || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`)}" alt="">`}</a>
       <div>
         <a class="vt" href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.title || v.id)}</a>
         <div class="vs">
           <span class="status ${v.status}">${STATUS_LABEL[v.status] || v.status}</span>
           ${v.channel_name ? `<span>${esc(v.channel_name)}</span>` : ""}
           ${v.published_at ? `<span>${esc(fmtDate(v.published_at))}</span>` : ""}
-          ${v.status === "done" ? `<span>${v.models_found} modelli</span>` : ""}
+          ${v.status === "done" ? `<span>${v.models_found} ${v.id.startsWith("post:") ? "elementi trovati" : "modelli"}</span>` : ""}
         </div>
         ${v.summary ? `<div class="vsum">${esc(v.summary)}</div>` : ""}
         ${v.error ? `<div class="verr">${esc(v.error)}</div>` : ""}
       </div>
       <div class="vact">
         ${v.status === "done" && v.models_found ? `<button class="btn small" data-show-video="${v.id}">Vedi modelli</button>` : ""}
-        <button class="btn small owner-only ${v.status === "done" ? "ghost" : ""}" data-analyze="${v.id}">${v.status === "done" ? "Rianalizza" : "Analizza"}</button>
+        ${v.id.startsWith("post:") ? "" : `<button class="btn small owner-only ${v.status === "done" ? "ghost" : ""}" data-analyze="${v.id}">${v.status === "done" ? "Rianalizza" : "Analizza"}</button>`}
       </div>
     </div>`).join("")}</div>`;
 }
@@ -752,7 +755,7 @@ async function pollGithub() {
 
 const ORIGINS = {
   video: "📺 Video", lookup: "🔎 Ricerca", hf_trending: "🤗 Hugging Face", hf_papers: "📄 Paper HF",
-  openrouter: "🔀 OpenRouter", hackernews: "🟧 Hacker News", github: "🔥 GitHub", import: "📥 Importazione",
+  openrouter: "🔀 OpenRouter", hackernews: "🟧 Hacker News", github: "🔥 GitHub", post: "📱 Post", import: "📥 Importazione",
 };
 
 async function loadExtras() {
@@ -765,6 +768,7 @@ async function loadExtras() {
 }
 
 function repoOrigin(r) {
+  if ((r.sources || []).some((s) => String(s.video_id).startsWith("post:"))) return "post";
   if (r.from_lookup) return "lookup";
   if (r.from_video) return "video";
   if (r.trending_topic === "hf-papers") return "hf_papers";
@@ -1746,10 +1750,18 @@ function bindEvents() {
   $("#btnScanClose").addEventListener("click", () => { $("#scanPanel").hidden = true; });
 
   $("#btnAddVideo").addEventListener("click", () => { $("#videoForm").reset(); $("#dlgVideo").showModal(); });
-  $("#dlgVideo").addEventListener("close", () => {
+  $("#dlgVideo").addEventListener("close", async () => {
     if ($("#dlgVideo").returnValue !== "go") return;
-    const urls = $("#videoForm").elements.urls.value.split(/\s+/).filter(Boolean);
-    if (urls.length) startScan({ urls }, "/api/scan/videos");
+    const form = $("#videoForm").elements;
+    const urls = form.urls.value.split(/\s+/).filter(Boolean);
+    const text = form.text.value.trim();
+    const isYoutube = (u) => /(?:youtube\.com|youtu\.be)\//i.test(u);
+    if (!urls.length && !text) return;
+    if (urls.length && urls.every(isYoutube) && !text) { startScan({ urls }, "/api/scan/videos"); return; }
+    // post e pagine: il testo incollato si abbina al primo link (o va da solo)
+    const items = urls.length ? urls.map((url, i) => ({ url, text: i === 0 ? text : "" })) : [{ url: "", text }];
+    state.pendingLookup = items[0].url || "testo";
+    await startScan({ items }, "/api/scan/post");
   });
 
   // impostazioni

@@ -5,7 +5,7 @@ import time
 import traceback
 from datetime import datetime, timedelta
 
-from . import analyzer, db, github, hf, sources, youtube
+from . import analyzer, db, github, hf, posts, sources, youtube
 from .config import load_settings
 
 
@@ -35,7 +35,7 @@ class Scanner:
         return {**self.state, "log": self.log_lines[since:], "log_size": len(self.log_lines)}
 
     def start(self, *, channel_ids: list[int] | None = None, limit: int | None = None,
-              lookup: dict | None = None, digest: dict | None = None,
+              lookup: dict | None = None, digest: dict | None = None, post: dict | None = None,
               video_ids: list[str] | None = None, force: bool = False) -> bool:
         with self._lock:
             if self.state["running"]:
@@ -43,13 +43,15 @@ class Scanner:
             self._cancel.clear()
             self._aborted = False
             self.log_lines = []
-            phase = "lookup" if lookup else "digest" if digest else "discovery"
+            phase = "lookup" if lookup else "digest" if digest else "post" if post else "discovery"
             self.state = {**self._idle_state(), "running": True, "phase": phase,
                           "lookup": lookup, "started_at": datetime.now().isoformat(timespec="seconds")}
             if lookup:
                 target, args = self._run_lookup, (lookup,)
             elif digest:
                 target, args = self._run_digest, (digest,)
+            elif post:
+                target, args = self._run_post, (post,)
             else:
                 target, args = self._run, (channel_ids, limit, video_ids, force)
             self._thread = threading.Thread(target=target, args=args, daemon=True)
@@ -299,6 +301,118 @@ class Scanner:
                     callback()
                 except Exception:  # noqa: BLE001
                     pass
+
+    # ---------- post social e pagine web ----------
+
+    def _run_post(self, post: dict):
+        """Analizza post o pagine (Instagram, TikTok, X, blog…) o testo incollato e aggiunge repo e modelli citati.
+        post = {"items": [{"url": "...", "text": "..."}]}"""
+        settings = load_settings()
+        items = [i for i in post.get("items") or [] if (i.get("url") or "").strip() or (i.get("text") or "").strip()]
+        first = items[0] if items else {}
+        result = {"query": (first.get("url") or "").strip() or "testo", "kind": "post",
+                  "model_ids": [], "repo_ids": [], "message": ""}
+        self.state.update(total=len(items))
+        try:
+            for item in items:
+                if self._cancel.is_set():
+                    break
+                self._process_post((item.get("url") or "").strip(), (item.get("text") or "").strip(), settings, result)
+                self.state["done"] += 1
+                db.checkpoint()
+        except Exception as exc:  # noqa: BLE001
+            if not self._cancel.is_set():
+                self.state["errors"] += 1
+                result["message"] = str(exc)
+                self._log(f"  ❌ {exc}", "error")
+        finally:
+            try:
+                db.match_leaderboards()
+            except Exception:  # noqa: BLE001
+                pass
+            if self._cancel.is_set():
+                self._log("Analisi annullata.", "warn")
+            self._log(f"🏁 Fine: {len(result['model_ids'])} modelli e {len(result['repo_ids'])} repository aggiunti o aggiornati",
+                      "success")
+            self.state.update(running=False, phase="idle", current=None, lookup_result=result,
+                              finished_at=datetime.now().isoformat(timespec="seconds"))
+            for callback in self.on_finish:
+                try:
+                    callback()
+                except Exception:  # noqa: BLE001
+                    pass
+
+    def _process_post(self, url: str, pasted: str, settings: dict, result: dict):
+        # un link YouTube segue il percorso dei video
+        if url and youtube.parse_video_id(url) and ("youtu" in url):
+            vid = youtube.parse_video_id(url)
+            row = db.get_video(vid) or db.upsert_video({"id": vid, "url": youtube.video_url(vid)})
+            self._process(row, settings)
+            return
+        data = posts.fetch(url) if url else {"url": "", "platform": "testo", "title": None, "author": None,
+                                              "text": "", "images": [], "links": [], "error": None}
+        if pasted:
+            # il testo incollato ha la precedenza; quello letto dalla pagina resta come contesto
+            data["text"] = pasted + (f"\n\n--- testo letto dalla pagina ---\n{data['text']}" if data["text"] else "")
+            import re as _re
+            data["links"] = sorted(set(data.get("links") or []) | set(_re.findall(
+                r"(?:https?://)?(?:github\.com|huggingface\.co)/[\w.-]+/[\w.-]+", pasted)))
+        vid = posts.post_id(url, pasted)
+        first_line = (data["text"].strip().split("\n")[0] if data["text"] else "")[:120]
+        title = f"{data['platform']}" + (f" · {data['author']}" if data.get("author") else "") + (f": {first_line}" if first_line else "")
+        self.state["current"] = title
+        self._log(f"📱 {title or url}", "title")
+        if data.get("error"):
+            self._log(f"  ⚠ {data['error']}", "warn")
+        if not data["text"]:
+            self._log("  ⚠ Testo del post non leggibile senza login: Claude proverà ad aprirlo; in alternativa "
+                      "incolla il testo del post nella finestra «＋ Video / post».", "warn")
+        db.upsert_video({"id": vid, "url": url or None, "title": title or url,
+                         "thumbnail": (data.get("images") or [None])[0]})
+        db.update_video(vid, status="processing", error=None)
+        images = posts.save_images(data.get("images") or [], vid)
+        self._log(f"  📝 testo {len(data['text'])} caratteri · {len(data.get('links') or [])} link · {len(images)} immagini")
+        rel = [str(p.relative_to(posts.CLAUDE_WORKDIR)).replace("\\", "/") for p in images]
+        prompt = analyzer.build_post_prompt(data, rel, db.model_index(), settings)
+        self._log(f"  🤖 Claude identifica repository e modelli ({settings['model']}, con ricerca web"
+                  f"{' e lettura delle immagini' if rel else ''})…")
+        try:
+            out = self._analyze_with_retry(prompt, settings, schema=analyzer.LOOKUP_SCHEMA, web=True, read_files=bool(rel))
+        except Exception as exc:  # noqa: BLE001
+            db.update_video(vid, status="error", error=str(exc)[:1000])
+            raise
+        message = out.get("message") or ""
+        gh = github.GitHub()
+        added_models = added_repos = 0
+        for m in out.get("models") or []:
+            try:
+                model_id, created = db.upsert_model(m, vid, origin="post", origin_detail=url or "testo incollato")
+            except Exception as exc:  # noqa: BLE001
+                self._log(f"  ⚠ modello scartato ({m.get('name')}): {exc}", "warn")
+                continue
+            result["model_ids"].append(model_id)
+            added_models += 1
+            self.state["added" if created else "updated"] += 1
+            self._log(f"  {'＋' if created else '↻'} {m['name']}  [{m.get('category')}]", "success")
+        for r in out.get("repos") or []:
+            full = db.parse_repo(r.get("url") or "")
+            info = gh.repo(full) if full else None
+            if not info:
+                self._log(f"  ⚠ {r.get('url')}: non trovato su GitHub, scartato", "warn")
+                continue
+            repo_id, created = db.upsert_repo({**r, "url": info["url"], "name": info["name"]}, "lookup", vid)
+            if not repo_id:
+                continue
+            db.update_repo_github(full, info)
+            result["repo_ids"].append(repo_id)
+            added_repos += 1
+            self.state["repos_added"] += created
+            self._log(f"  {'＋' if created else '↻'} 🐙 {info['name']}  ★{info['stars']}  [{r.get('category')} · {r.get('kind')}]",
+                      "success")
+        db.update_video(vid, status="done", processed_at=db.now(), models_found=added_models + added_repos,
+                        summary=message[:1000])
+        result["message"] = message
+        self._log(f"  ℹ {message}")
 
     # ---------- riepilogo delle novità ----------
 

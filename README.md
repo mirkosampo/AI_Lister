@@ -195,6 +195,23 @@ consultate al massimo ogni 12 ore, e ogni elemento viene valutato da Claude una 
 Ogni fonte si attiva o disattiva in ⚙ Impostazioni → *Scoperta*, con le relative soglie. Reddit non è incluso:
 blocca l'accesso anonimo alla sua API.
 
+## Post social e pagine web
+
+Con **＋ Video / post** puoi incollare, oltre ai video YouTube, il link di un **post** o di una **pagina**: Instagram
+(anche i caroselli), TikTok, X, Threads, LinkedIn, blog e articoli. Puoi anche incollare direttamente il **testo** del post.
+
+1. L'app legge il contenuto pubblico: didascalia o testo, link a GitHub e Hugging Face, immagine di anteprima.
+   Si identifica in modo trasparente e non aggira login o restrizioni delle piattaforme: se un post non è leggibile
+   senza account, incolla il suo testo nel campo apposito.
+2. Claude legge testo e immagini e individua i repository e i modelli citati. Quelli solo **nominati**
+   ("Handy: voice to text offline") o con link troncati vengono cercati sul web fino al repository ufficiale.
+3. Ogni repository viene **verificato sull'API di GitHub** prima di entrare nel catalogo: quelli inesistenti
+   vengono scartati. Il post diventa una fonte, visibile in *Video* e come "📱 Post" nelle *Novità* e nei dettagli.
+
+Esempio: un carosello Instagram con "5 free AI tools" (OpenMontage, Humanizer, OpenScreen, Handy, Hallmark, senza
+link) ha prodotto i 5 repository verificati in circa 40 secondi. Dal sito Firebase la funzione è riservata al
+proprietario e la esegue il PC.
+
 ## Ricerca online dalla barra
 
 Scrivi nella barra di ricerca. Se ciò che cerchi non è nel catalogo, compare il riquadro **Cerca «…» online**:

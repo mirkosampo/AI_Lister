@@ -379,8 +379,12 @@ class CloudAgent:
         self.state["current_job"] = ref.id
         self._heartbeat()
         try:
-            if kind in ("scan", "videos", "lookup", "digest"):
-                if kind == "digest":
+            if kind in ("scan", "videos", "lookup", "digest", "post"):
+                if kind == "post":
+                    items = [{"url": str(i.get("url") or "")[:2000], "text": str(i.get("text") or "")[:20000]}
+                             for i in (params.get("items") or [])][:10]
+                    started = scanner.start(post={"items": items})
+                elif kind == "digest":
                     started = scanner.start(digest={"days": max(1, min(int(params.get("days") or 7), 90))})
                 elif kind == "lookup":
                     q = str(params.get("query") or "").strip()[:200]

@@ -243,6 +243,29 @@ def scan_videos(req: VideoRequest):
     return {"ok": True, "video_ids": ids}
 
 
+class PostItem(BaseModel):
+    url: str = ""
+    text: str = ""
+
+
+class PostRequest(BaseModel):
+    items: list[PostItem]
+
+
+@app.post("/api/scan/post")
+def scan_post(req: PostRequest):
+    """Post social o pagine web (o testo incollato): Claude individua repo e modelli citati e li aggiunge."""
+    items = [{"url": i.url.strip()[:2000], "text": i.text.strip()[:20000]} for i in req.items
+             if i.url.strip() or i.text.strip()][:10]
+    if not items:
+        raise HTTPException(400, "Indica almeno un link o incolla il testo del post")
+    if github.refresher.state["running"]:
+        raise HTTPException(409, "È in corso un aggiornamento da GitHub: riprova tra poco")
+    if not scanner.start(post={"items": items}):
+        raise HTTPException(409, "Una ricerca è già in corso")
+    return {"ok": True, "query": items[0]["url"] or "testo"}
+
+
 class LookupRequest(BaseModel):
     query: str
     kind: str = "model"   # model | repo

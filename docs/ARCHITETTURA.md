@@ -167,6 +167,22 @@ elementi in evidenza, e pubblicato su Firestore in `meta/digest`.
 e solleva un `AnalysisError` di tipo `limit` se il login non è quello dell'abbonamento. Così la ricerca si ferma come
 al raggiungimento del limite d'uso.
 
+## Post e pagine web (`app/posts.py`, `Scanner._run_post`)
+
+`POST /api/scan/post {"items": [{"url", "text"}]}` (o il lavoro `post` dal sito) avvia lo scanner in modalità post.
+Per ogni elemento:
+
+- **link YouTube**: percorso normale dei video;
+- **altri link**: `posts.fetch()` legge i metadati pubblici (`og:title`/`og:description`; per Instagram la didascalia è
+  in `og:title`), il testo visibile delle pagine generiche e, per X e TikTok, gli endpoint oEmbed. Usa uno user agent
+  trasparente e nessun accesso con login. Il testo incollato ha la precedenza;
+- le immagini (fino a 6) vengono salvate in `data/claude_work/posts/<id>/` e Claude le apre con lo strumento `Read`
+  (`run_analysis(read_files=True)`), insieme a WebSearch e WebFetch;
+- `analyzer.build_post_prompt` + `LOOKUP_SCHEMA`. Ogni repository restituito viene verificato con `GET /repos/{owner}/{repo}`
+  e salvato solo se esiste (con il nome attuale, anche dopo uno spostamento), come `from_lookup`. I modelli hanno
+  `origin = "post"`;
+- il post è una riga della tabella `videos` con id `post:<hash>`, così fa da fonte (`repo_sources`, `model_sources`).
+
 ## Matrice dei benchmark
 
 `leaderboards.build_benchmark_matrix(include_aa)` costruisce le colonne con `benchmark_columns()`: ECI, tre arene e,
@@ -285,6 +301,7 @@ Al primo avvio viene creato il canale `@theAIsearch`; al riavvio i video rimasti
 | GET | `/api/channels/{id}/latest?limit=20` | ultimi caricamenti del canale (yt-dlp, date dal feed RSS di YouTube) con lo stato di analisi |
 | GET / POST | `/api/digest` | riepilogo salvato / ne scrive uno nuovo: `{"days": 7}` |
 | GET | `/api/sources/suggested` | canali YouTube consigliati non ancora aggiunti |
+| POST | `/api/scan/post` | post o pagine web (o testo incollato): `{"items": [{"url": "…", "text": "…"}]}`, massimo 10 |
 | POST | `/api/lookup` | ricerca online di un modello o repository: `{"query": "…", "kind": "model" \| "repo"}` |
 | GET | `/api/videos` | video scoperti con stato |
 | POST | `/api/scan` | avvia una ricerca: `{"channel_ids"?: [..], "limit"?: n, "force"?: bool}` |

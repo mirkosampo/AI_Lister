@@ -21,7 +21,7 @@
       <input id="search" type="search" placeholder="Cerca modelli, sviluppatori, tag…  ( / )" autocomplete="off">
     </label>
     <div class="top-actions">
-      <button class="btn ghost owner-only" id="btnAddVideo" title="Analizza uno o più video specifici">＋ Video</button>
+      <button class="btn ghost owner-only" id="btnAddVideo" title="Analizza video YouTube o post e pagine web (Instagram, TikTok, X…) e aggiungi i repo e i modelli citati">＋ Video / post</button>
       <button class="btn primary owner-only" id="btnScan">
         <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
         <span>Cerca nuovi modelli</span>
@@ -181,9 +181,14 @@
 
   <dialog id="dlgVideo">
     <form method="dialog" id="videoForm">
-      <h3>Analizza video specifici</h3>
-      <p class="muted">Incolla uno o più link YouTube (uno per riga). Funziona anche con video di canali non in lista.</p>
-      <textarea name="urls" rows="5" placeholder="https://www.youtube.com/watch?v=…"></textarea>
+      <h3>Analizza video o post</h3>
+      <p class="muted">Un link per riga: video YouTube (anche di canali non in lista) oppure post e pagine
+        (Instagram, TikTok, X, Threads, LinkedIn, blog…). Claude individua i repository GitHub e i modelli citati,
+        li cerca sul web se sono solo nominati, e li aggiunge al catalogo.</p>
+      <textarea name="urls" rows="4" placeholder="https://www.youtube.com/watch?v=…&#10;https://www.instagram.com/p/…"></textarea>
+      <label>Testo del post <small>(facoltativo: incollalo se la piattaforma lo nasconde senza login, o se non hai un link)</small>
+        <textarea name="text" rows="5" placeholder="Incolla qui la didascalia o il testo del post…"></textarea>
+      </label>
       <div class="dlg-actions">
         <button class="btn ghost" value="cancel" formnovalidate>Annulla</button>
         <button class="btn primary" value="go">Analizza</button>

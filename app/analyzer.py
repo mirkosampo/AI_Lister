@@ -362,6 +362,7 @@ def run_analysis(
     schema: dict | None = None,
     web: bool | None = None,
     effort: str | None = None,
+    read_files: bool = False,
 ) -> dict:
     """Esegue `claude -p` con output validato da `schema` (default: analisi di un video).
     web/effort sovrascrivono le impostazioni (es. classificazione dei repo di tendenza: niente web, effort basso)."""
@@ -371,7 +372,8 @@ def run_analysis(
     require_subscription(claude)
 
     use_web = settings["web_enrich"] if web is None else web
-    tools = "WebSearch,WebFetch" if use_web else ""
+    tools = ",".join(t for t, on in (("WebSearch", use_web), ("WebFetch", use_web), ("Read", read_files)) if on)
+    # Read serve a guardare le immagini dei post, salvate nella cartella di lavoro (l'unica accessibile alla CLI)
     cmd = [
         claude, "-p",
         "--output-format", "stream-json", "--verbose",
@@ -543,5 +545,57 @@ LINK TYPES: {", ".join(taxonomy.LINK_TYPES)}
 
 EXISTING MODELS (slug | name | developer)
 {existing_txt}
+
+Return the result as structured output matching the provided JSON schema."""
+
+
+# ---------- post social e pagine web ----------
+
+def build_post_prompt(post: dict, images: list[str], existing: list[dict], settings: dict) -> str:
+    lang = settings["language"]
+    existing_txt = "\n".join(f"{m['slug']} | {m['name']} | {m.get('developer') or '?'}" for m in existing) or "(vuoto)"
+    imgs = "\n".join(f"- {name}" for name in images) or "(nessuna)"
+    return f"""Below is a social media post or web page (it may be a carousel whose slides are only partly available)
+that presents AI models and/or software tools. Identify EVERY GitHub repository and AI model it mentions, so they can
+be added to a personal catalog.
+
+HOW
+- Read the text below. If images are listed, open them with the Read tool: slides often contain tool names,
+  repository names or (possibly truncated) GitHub links.
+- Tools are often only NAMED (e.g. "Handy: voice to text offline") or links are truncated ("github.com/owner/re…").
+  Use WebSearch / WebFetch to find the OFFICIAL GitHub repository of each one; prefer the original project over forks,
+  mirrors and lists. Verify that the repository really is that tool before including it.
+- If the page itself is not readable, try WebFetch on the post URL; if you still cannot read it, use what is given.
+- If a tool has no public GitHub repository (closed product), skip it for `repos`; include it in `models` only if
+  it is an AI model.
+- NEVER invent repository URLs: only include repositories you found or verified.
+- `repos`: url (https://github.com/owner/repo), category, kind, summary and details in {lang}, tags.
+  Repository `kind`: {", ".join(f"{k} = {v}" for k, v in taxonomy.REPO_KIND_HINTS.items())}.
+- `models`: only AI models (not apps or libraries), with the usual catalog fields in {lang}.
+- `existing_slug`: if a model is already in EXISTING MODELS (same model and version) put its slug.
+- `found` = true if you returned anything; `message` (in {lang}): what you found, and any item you could not resolve.
+
+CATEGORIES (models cannot use the "repositories only" ones)
+{_bullets(taxonomy.CATEGORY_HINTS)}
+
+LICENSE TYPES
+{_bullets(taxonomy.LICENSE_HINTS)}
+
+AVAILABILITY values: {", ".join(taxonomy.AVAILABILITY)}
+LINK TYPES: {", ".join(taxonomy.LINK_TYPES)}
+
+EXISTING MODELS (slug | name | developer)
+{existing_txt}
+
+=== POST ===
+Platform: {post.get('platform')}
+URL: {post.get('url') or '(testo incollato, nessun URL)'}
+Author: {post.get('author') or '?'}
+Links found in the page: {", ".join(post.get('links') or []) or '(none)'}
+Images (paths relative to the working directory):
+{imgs}
+
+--- TEXT ---
+{post.get('text') or '(testo non disponibile)'}
 
 Return the result as structured output matching the provided JSON schema."""
