@@ -129,6 +129,7 @@ def require_subscription(claude_path: str):
         _auth_cache.update(at=time.time(), info=auth_status(claude_path))
     info = _auth_cache["info"]
     if not info.get("loggedIn"):
+        _auth_cache["info"] = None  # ricontrolla subito alla prossima richiesta, appena rifai il login
         raise AnalysisError("Claude CLI non autenticata: esegui `claude auth login` con il tuo account Pro.")
     if not info.get("subscription"):
         _auth_cache["info"] = None

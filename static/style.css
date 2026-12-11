@@ -544,4 +544,18 @@ dialog label.check input { height: auto; margin-top: 3px; }
   .lb-pick-row { grid-template-columns: 1fr; gap: 4px; }
   .lb-filters { flex-direction: column; gap: 6px; }
   .lb-table td:nth-child(3), .lb-table th:nth-child(3) { display: none; }
+  /* niente scorrimento orizzontale: ogni blocco resta nella larghezza dello schermo */
+  html, body { overflow-x: clip; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .card { min-width: 0; }
+  .toolbar-right { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+  .toolbar-right select, .toolbar-right input { max-width: 100%; min-width: 0; }
+  .badge { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
+  .news-row .grow, .lb-board-head > div { flex: 1 1 100%; min-width: 0; }
+  .news-row { flex-wrap: wrap; }
+  .news-name, .card-name, .crow .cn { overflow-wrap: anywhere; }
+  .meta-small { white-space: normal; }
+  .crow { flex-wrap: wrap; }
+  .add-channel { flex-wrap: wrap; }
+  .add-channel input { min-width: 0; flex-basis: 100%; }
 }
