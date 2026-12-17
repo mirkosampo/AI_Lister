@@ -227,6 +227,8 @@ MIGRATIONS = [
     ("models", "origin", "TEXT"),          # video | lookup | hf_trending | import
     ("models", "origin_detail", "TEXT"),   # testo cercato o id Hugging Face
     ("repos", "from_lookup", "INTEGER NOT NULL DEFAULT 0"),
+    ("lb_boards", "grp", "TEXT"),                                  # gruppo nella matrice dei benchmark
+    ("lb_boards", "lower_better", "INTEGER NOT NULL DEFAULT 0"),   # 1 se un punteggio più basso è migliore
 ]
 
 
@@ -986,7 +988,8 @@ def import_catalog(data: dict) -> dict:
 
 # ---------- classifiche ----------
 
-BOARD_FIELDS = ("source", "name", "category", "metric", "unit", "description", "url", "attribution", "position", "publish_date")
+BOARD_FIELDS = ("source", "name", "category", "metric", "unit", "description", "url", "attribution", "position",
+                "publish_date", "grp", "lower_better")
 ENTRY_FIELDS = ("rank", "name", "organization", "license", "is_open", "score", "ci_low", "ci_high", "votes")
 
 
@@ -995,6 +998,7 @@ def replace_board(board: dict, entries: list[dict]):
     with _lock:
         c = conn()
         values = {f: board.get(f) for f in BOARD_FIELDS}
+        values.update(grp=board.get("group"), lower_better=1 if board.get("lower_better") else 0)
         values.update(id=board["id"], columns=json.dumps(board.get("columns") or []),
                       fetched_at=now(), entry_count=len(entries))
         cols = ", ".join(values)

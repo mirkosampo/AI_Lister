@@ -69,13 +69,13 @@ Il modulo contiene la directory curata (`DIRECTORY`, raggruppata per `GROUPS`) e
 con dati aperti. Ogni importatore restituisce una lista di coppie `(board, entries)` con un formato comune:
 
 - **board**: `id` (es. `arena:text`, `epoch:gpqa_diamond`, `aa:intelligence_index`), `source`, `name`, `category` (chiave di `taxonomy.CATEGORIES`),
-  `metric`, `unit` (`elo`, `%`, `min`, `$` o vuoto, per la formattazione), `description`, `url`, `attribution`, `columns` (colonne extra da mostrare), `position`, `publish_date`;
+  `metric`, `unit` (`elo`, `%`, `min`, `$`, `x`, `int` o vuoto, per la formattazione), `description`, `url`, `attribution`, `columns` (colonne extra da mostrare), `position`, `publish_date`, `group` (gruppo nella matrice, salvato in `lb_boards.grp`), `lower_better` (1 se un punteggio più basso è migliore);
 - **entry**: `rank`, `name`, `organization`, `license`, `is_open` (1/0/None), `score`, `ci_low`, `ci_high`, `votes`, `extra` (dizionario libero: prezzo, velocità, data di rilascio…).
 
 | Fonte | Come vengono letti i dati |
 |---|---|
-| `fetch_arena` | per ogni arena, `huggingface.co/api/datasets/lmarena-ai/leaderboard-dataset/parquet/<config>/latest` restituisce gli URL dei file Parquet, letti con `pyarrow`; si tiene solo `category == "overall"`. L'arena *agent* usa `score` invece di `rating`. |
-| `fetch_epoch` | scarica `epoch.ai/data/benchmark_data.zip` e legge `eci_scores.csv` più i CSV in `EPOCH_BENCHMARKS`. I nomi leggibili e l'accessibilità (open weights) arrivano da `model_metadata.csv` e `processed_data_for_eci.csv`; per ogni nome si tiene il punteggio migliore, poi si calcola il rango. |
+| `fetch_arena` | per ogni arena, `huggingface.co/api/datasets/lmarena-ai/leaderboard-dataset/parquet/<config>/latest` restituisce gli URL dei file Parquet, letti con `pyarrow`; si tiene solo `category == "overall"`. Le arene in `ARENA_BOARDS` usano la versione con controllo dello stile (`*_style_control`, quella mostrata da arena.ai) come classifica principale e la versione grezza come `*_raw`. Tre formati di punteggio: `rating` (Bradley-Terry), `score` (segnali IPS dell'Agent Arena) e `index_score` (Agent Arena Index). La direzione (più alto o più basso è meglio) si ricava dal campo `rank`. I segnali ritirati da Arena (tool hallucination, bash recovery) non vengono importati. |
+| `fetch_epoch` | scarica `epoch.ai/data/benchmark_data.zip` e legge `eci_scores.csv` e **tutti** i CSV dell'archivio: `benchmark_metadata.csv` indica la colonna del punteggio e le versioni sostituite (`superseded_by`, saltate); `EPOCH_BENCHMARKS` dà a ogni file nome, gruppo, unità e descrizione in italiano. Un file nuovo non ancora in `EPOCH_BENCHMARKS` viene importato comunque nel gruppo «Altri» con una descrizione generica e un avviso nel log. `edi_scores.csv` aggiunge alla descrizione la difficoltà stimata da Epoch. I nomi leggibili e l'accessibilità (open weights) arrivano da `model_metadata.csv` e `processed_data_for_eci.csv`; per ogni nome si tiene il punteggio migliore, poi si calcola il rango. |
 | `fetch_aa` | `GET /api/v2/language/models` (endpoint Pro, con ripiego su `/free` se la chiave non lo copre, paginato) e `/api/v2/media/<tipo>/models[/free]` con l'header `x-api-key`, solo se `ARTIFICIAL_ANALYSIS_API_KEY` è impostata. Le classifiche `aa:*` non vengono pubblicate su Firebase, per la licenza del piano gratuito. |
 
 `Refresher` esegue gli importatori in un thread: l'errore di una fonte viene registrato nel log e non blocca le altre.
@@ -185,13 +185,15 @@ Per ogni elemento:
 
 ## Matrice dei benchmark
 
-`leaderboards.build_benchmark_matrix(include_aa)` costruisce le colonne con `benchmark_columns()`: ECI, tre arene e,
-solo se `include_aa`, l'Intelligence Index di AA; poi ogni voce di `EPOCH_BENCHMARKS`, che ha gruppo e descrizione.
+`leaderboards.build_benchmark_matrix(include_aa)` costruisce le colonne con `benchmark_columns()` a partire dalle classifiche salvate: ECI, le arene di `ARENA_MATRIX`
+(testo, WebDev, visione, documenti, ricerca, agenti) e, solo se `include_aa`, l'Intelligence Index di AA; poi ogni
+benchmark di Epoch, nel suo gruppo (`BENCHMARK_GROUPS`). Le colonne con `lower_better` tengono il punteggio più basso,
+hanno la scala di colore invertita e al primo clic si ordinano dal più basso.
 Per ogni colonna tiene il punteggio migliore per nome normalizzato (`lb_entries.norm`). Le righe con almeno 3 punteggi,
-o collegate al catalogo, sono ordinate per numero di benchmark e poi per ECI. Risponde a `GET /api/benchmarks`.
+o collegate al catalogo, sono ordinate per ECI (prima chi ce l'ha) e poi per numero di benchmark. Risponde a `GET /api/benchmarks`.
 Sul sito la versione senza AA viene pubblicata in `leaderboards/_benchmarks`.
 
-Le descrizioni stanno in `EPOCH_BENCHMARKS`, `ARENA_DESCRIPTIONS`, `ECI_DESCRIPTION` e `AA_INDICES`. Nel browser
+Le descrizioni stanno in `EPOCH_BENCHMARKS`, `ARENA_BOARDS`, `ECI_DESCRIPTION`, `AA_INDICES` e `AA_MEDIA_DESCRIPTIONS`. Nel browser
 qualsiasi elemento con l'attributo `data-tip` mostra un riquadro di descrizione al passaggio del mouse o al focus.
 
 ## Formato di esportazione
@@ -319,7 +321,7 @@ La documentazione interattiva generata da FastAPI è su <http://localhost:8765/d
 
 ## Estendere
 
-- **Nuove leaderboard**: per una sola voce nella directory basta aggiungerla a `DIRECTORY`; per importarne i dati vedi [Classifiche](#classifiche-appleaderboardspy). Un benchmark Epoch in più è una riga in `EPOCH_BENCHMARKS`.
+- **Nuove leaderboard**: per una sola voce nella directory basta aggiungerla a `DIRECTORY`; per importarne i dati vedi [Classifiche](#classifiche-appleaderboardspy). I benchmark nuovi di Epoch entrano da soli nel gruppo «Altri»: per dargli nome, gruppo e descrizione basta una voce in `EPOCH_BENCHMARKS`.
 - **Nuove categorie o tipi di link**: aggiungili in `app/taxonomy.py` (etichetta italiana e suggerimento per Claude). Per il colore della categoria aggiungi una tonalità in `CAT_HUES` in `static/app.js`.
 - **Altre fonti oltre a YouTube** (blog, newsletter, feed RSS di Hugging Face o arXiv): basta produrre un dizionario con `title`, `description`, `url` e un testo al posto della trascrizione, e passarlo a `build_prompt()` e `run_analysis()`; il resto della pipeline non cambia.
 - **Usare l'API Anthropic invece della CLI**: sostituisci `run_analysis()` con una chiamata alla Messages API usando lo stesso `OUTPUT_SCHEMA` come strumento o formato di output strutturato.

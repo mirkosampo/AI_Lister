@@ -273,6 +273,7 @@ function fmtScore(score, unit) {
   if (unit === "elo" || unit === "int") return Math.round(score).toLocaleString("it-IT");
   if (unit === "%") return score.toFixed(1) + "%";
   if (unit === "$") return "$" + Math.round(score).toLocaleString("it-IT");
+  if (unit === "x") return score.toFixed(2) + "×";
   if (unit === "min") return score >= 60 ? (score / 60).toFixed(1) + " h" : Math.round(score) + " min";
   return Math.abs(score) < 1 ? score.toFixed(3) : score.toFixed(1);
 }
@@ -899,7 +900,8 @@ function renderMatrix() {
   }
   const heat = (c, v) => {
     const [lo, hi] = range[c.id];
-    const t = hi > lo ? (v - lo) / (hi - lo) : 1;
+    const t0 = hi > lo ? (v - lo) / (hi - lo) : 1;
+    const t = c.lower_better ? 1 - t0 : t0; // colore più intenso = risultato migliore
     return `--heat:${Math.round(8 + t * 47)}%`;
   };
   const groupsBar = Object.entries(mx.groups).filter(([g]) => mx.columns.some((c) => c.group === g)).map(([g, label]) =>
@@ -919,7 +921,7 @@ function renderMatrix() {
     <div class="table-wrap mx-wrap"><table class="mx-table"><thead>
       <tr><th class="mx-name"></th>${groupRow}</tr>
       <tr><th class="mx-name">Modello</th>${cols.map((c) => `<th class="mx-col ${col === c.id ? "sorted" : ""}" data-mx-sort="${esc(c.id)}">
-        <span class="tip-target" data-tip="${esc(c.description)}${c.count ? ` · ${c.count} modelli valutati` : ""}">${esc(c.name)}</span>${col === c.id ? (dir < 0 ? " ▾" : " ▴") : ""}</th>`).join("")}</tr>
+        <span class="tip-target" data-tip="${esc(c.description)}${c.lower_better ? " · Più basso è meglio." : ""}${c.count ? ` · ${c.count} modelli valutati` : ""}${c.publish_date ? (c.source === "epoch" ? ` · modello più recente del ${esc(fmtDate(c.publish_date))}` : ` · dati al ${esc(fmtDate(c.publish_date))}`) : ""}">${esc(c.name)}</span>${col === c.id ? (dir < 0 ? " ▾" : " ▴") : ""}</th>`).join("")}</tr>
     </thead><tbody>
       ${rows.map((r) => `<tr>
         <td class="mx-name">${r.model_id
@@ -1578,7 +1580,9 @@ function bindEvents() {
     const mxs = t.closest("[data-mx-sort]");
     if (mxs) {
       const col = mxs.dataset.mxSort;
-      state.mxSort = { col, dir: state.mxSort.col === col ? -state.mxSort.dir : -1 };
+      // primo clic: dal migliore (dal più basso se per quel benchmark più basso è meglio)
+      const lower = state.matrix?.columns?.find((c) => c.id === col)?.lower_better;
+      state.mxSort = { col, dir: state.mxSort.col === col ? -state.mxSort.dir : (lower ? 1 : -1) };
       render();
       return;
     }

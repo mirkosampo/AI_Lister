@@ -33,7 +33,7 @@ Claude estrae ogni modello presentato, lo classifica e, se vuoi, verifica i dati
 - **Repository GitHub**: i repo citati nei video (tool, app, framework, agenti, server MCP, codice dei modelli) e
   i repo di IA in tendenza su GitHub, con stelle, crescita giornaliera, linguaggio, licenza e ultimo aggiornamento.
   Vedi [Repository GitHub](#repository-github).
-- **Classifiche**: 22 leaderboard importate automaticamente da [Arena](https://arena.ai/leaderboard) ed [Epoch AI](https://epoch.ai/benchmarks)
+- **Classifiche**: oltre 100 leaderboard importate automaticamente da [Arena](https://arena.ai/leaderboard) ed [Epoch AI](https://epoch.ai/benchmarks)
   (più 7 da [Artificial Analysis](https://artificialanalysis.ai) con una chiave gratuita), collegate ai modelli del catalogo,
   e una directory di altre ~30 leaderboard da consultare. Vedi [Classifiche](#classifiche).
 - **Aggiornamento incrementale**: i video già analizzati vengono saltati; se un modello riappare in un altro video la sua scheda viene arricchita, non duplicata.
@@ -281,8 +281,8 @@ all'avvio se hanno più di 24 ore (circa 15 secondi) oppure con il pulsante **Ag
 
 | Fonte | Classifiche | Accesso |
 |---|---|---|
-| [Arena](https://arena.ai/leaderboard) (ex LMArena) | Elo da voti umani alla cieca: Testo, WebDev, Visione, Documenti, Ricerca web, Agenti, Testo → immagine, Editing immagini, Testo → video, Immagine → video, Editing video | libero ([dataset su Hugging Face](https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset), CC-BY 4.0) |
-| [Epoch AI](https://epoch.ai/benchmarks) | Epoch Capabilities Index, GPQA Diamond, Humanity's Last Exam, ARC-AGI-2, SimpleQA Verified, FrontierMath, CritPt, SWE-bench Verified, CursorBench, METR Time Horizon, Vending-Bench 2 | libero ([archivio dati](https://epoch.ai/data), CC-BY 4.0) |
+| [Arena](https://arena.ai/leaderboard) (ex LMArena) | 24 classifiche da voti umani alla cieca: Testo, Visione, Documenti e Ricerca web (con il controllo dello stile mostrato su arena.ai, più la versione grezza), fattualità di Testo e Ricerca, WebDev, Agent Arena con l'indice e i suoi segnali (capacità, esito dei compiti, efficienza, guidabilità, lodi e lamentele, affidabilità bash), Testo → immagine, Editing immagini, Testo → video, Immagine → video, Editing video | libero ([dataset su Hugging Face](https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset), CC-BY 4.0) |
+| [Epoch AI](https://epoch.ai/benchmarks) | Epoch Capabilities Index e **tutti gli 84 benchmark** dell'archivio dati (GPQA Diamond, Humanity's Last Exam, ARC-AGI, FrontierMath, SWE-bench Verified, Terminal-Bench, METR Time Horizon, OSWorld, LiveBench, giochi, previsioni, sicurezza informatica, benchmark storici come MMLU e GSM8K…); quelli nuovi entrano da soli | libero ([archivio dati](https://epoch.ai/data), CC-BY 4.0) |
 | [Artificial Analysis](https://artificialanalysis.ai) | Intelligence Index (con coding/math index, prezzo, velocità, latenza), Coding Index, arene Testo → immagine, Editing immagini, Sintesi vocale, Testo → video, Immagine → video | chiave API gratuita, 1000 richieste/giorno |
 
 **Artificial Analysis**: crea una chiave gratuita seguendo la [documentazione](https://artificialanalysis.ai/data-api/docs)
@@ -304,11 +304,14 @@ sui singoli test affiancati. **Passa il mouse sul nome di un benchmark** (o tocc
 di cosa misura e quanti modelli sono stati valutati. Le stesse descrizioni compaiono sui nomi delle classifiche,
 sull'intestazione del punteggio e nel dettaglio del modello.
 
-- **Colonne** in 6 gruppi filtrabili: indici e arene (Epoch Capabilities Index, Arena testo/WebDev/visione, e in locale
-  l'Intelligence Index di Artificial Analysis), conoscenza (GPQA Diamond, Humanity's Last Exam, SimpleQA Verified),
-  ragionamento (SimpleBench, ARC-AGI-2, puzzle di scacchi), matematica e scienza (AIME, FrontierMath tier 1-3 e 4, CritPt,
-  SciCode), codice (SWE-bench Verified, CursorBench, ALE-Bench, WeirdML) e agenti (Terminal-Bench, APEX-Agents,
-  METR Time Horizon, Vending-Bench 2).
+- **Colonne** (oltre 90) in gruppi filtrabili: indici e arene (Epoch Capabilities Index; Arena testo, WebDev, visione,
+  documenti, ricerca e agenti; in locale l'Intelligence Index di Artificial Analysis), conoscenza, ragionamento,
+  matematica e scienza, codice, agenti e lavoro, visione e spazio, contesto lungo e scrittura, giochi, previsioni,
+  sicurezza informatica e benchmark storici ormai saturi (MMLU, GSM8K, HellaSwag…). Ogni benchmark ha una descrizione
+  in italiano; per quelli di Epoch c'è anche la difficoltà stimata sulla scala dell'ECI e la data del modello più recente valutato.
+- Per alcuni benchmark **più basso è meglio** (es. BTF-3, un errore sulla scala di Brier): il tooltip lo segnala, il colore
+  è invertito e il primo clic ordina dal più basso.
+- Le righe partono dai modelli con l'ECI, dal più capace.
 - Le varianti di uno stesso modello ("High", "Max"…) sono unite e si mostra il punteggio migliore. Le celle sono
   colorate in base alla posizione nella colonna. Un clic sull'intestazione ordina, e il filtro *Solo nel mio catalogo*
   mostra solo i tuoi modelli, che si aprono con un clic.
@@ -334,9 +337,11 @@ Molti modelli presentati nei video (progetti di ricerca, modelli vocali, robotic
 ### Altre leaderboard
 
 Nella sotto-scheda **Tutte le leaderboard** c'è una directory curata, con descrizione e link, anche delle classifiche
-che non offrono dati scaricabili: LiveBench, Scale SEAL, LLM Stats, Vellum, Kaggle Benchmarks, HELM,
-Humanity's Last Exam, ARC Prize, SimpleBench, Vectara Hallucination, SWE-bench, Terminal-Bench, Aider Polyglot,
-METR, BFCL, OSWorld, GAIA, OpenCompass, Open VLM, le arene di Artificial Analysis, TTS Arena, Open ASR, MTEB, OpenRouter Rankings.
+che non offrono dati scaricabili: Scale SEAL, LLM Stats, Vellum, Kaggle Benchmarks, HELM, Vectara Hallucination,
+BFCL, GAIA, OpenCompass, Open VLM, TTS Arena, Open ASR, MTEB, OpenRouter Rankings. Le voci con il segno *● dati nell'app*
+(LiveBench, SimpleBench, Terminal-Bench, Aider Polyglot, METR, OSWorld, ARC Prize, SWE-bench…) hanno anche i dati
+nell'app, tramite Epoch AI o Arena. Alcuni benchmark elencati da Epoch sul suo sito (ARC-AGI-3, BFCL v4, GraphWalks,
+TextQuests…) non sono nel suo archivio scaricabile e quindi non hanno punteggi nell'app.
 L'elenco si modifica in [`app/leaderboards.py`](app/leaderboards.py).
 
 ## Versione online (Firebase)
